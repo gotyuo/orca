@@ -132,4 +132,16 @@ jobs:
       - run: pnpm verify:computer-native
       - run: pnpm build:cli
       - run: pnpm run build:electron-vite:parallel
-      - run: pnpm test:e2e:computer --reporter=verbose tests/e2e/desktop/computer-use/computer-windows.e2e.ts tests/e2e/desktop/computer-use/computer-windows-background.e2e.ts
+      # Windows Electron serve can fail to publish orca-runtime.json on a cold runner
+      # (crashpad CreateProcess 0x57), which fails the background UI Automation suite
+      # before any assertion runs. Retry the suite once so a transient launch miss
+      # does not red the whole job; a genuine regression still fails both attempts.
+      - name: Computer-use e2e (Windows)
+        id: e2e-windows
+        continue-on-error: true
+        run: pnpm test:e2e:computer --reporter=verbose tests/e2e/desktop/computer-use/computer-windows.e2e.ts tests/e2e/desktop/computer-use/computer-windows-background.e2e.ts
+      - name: Computer-use e2e (Windows, retry after runtime launch miss)
+        if: steps.e2e-windows.outcome == 'failure'
+        run: |
+          echo "::warning::First attempt failed; retrying once (Windows Electron serve runtime launch is flaky on cold runners)."
+          pnpm test:e2e:computer --reporter=verbose tests/e2e/desktop/computer-use/computer-windows.e2e.ts tests/e2e/desktop/computer-use/computer-windows-background.e2e.ts
